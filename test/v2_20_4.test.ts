@@ -50,8 +50,8 @@ const event = (id: string, date: string, neutral: boolean, home: [string, string
       neutralSite: neutral,
       status: { type: { state: "pre" } },
       competitors: [
-        { homeAway: "home", team: { id: home[0], location: home[1], displayName: home[2], abbreviation: home[3] } },
-        { homeAway: "away", team: { id: away[0], location: away[1], displayName: away[2], abbreviation: away[3] } },
+        { homeAway: "home", team: { id: home[0], location: home[1], name: home[2].slice(home[1].length).trim(), displayName: home[2], abbreviation: home[3] } },
+        { homeAway: "away", team: { id: away[0], location: away[1], name: away[2].slice(away[1].length).trim(), displayName: away[2], abbreviation: away[3] } },
       ],
       odds,
     },
@@ -241,6 +241,35 @@ describe("Pacific day window and dedupe", () => {
   test("both fetches failing is an error, not an empty slate", async () => {
     const fake = { fetchRawEspn: async (url: string) => ({ ok: false as const, elapsedMs: 1, url, reason: "HTTP 403" }) };
     await assert.rejects(getEspnLinesForDate(fake as never, "cbb", "2026-11-02"), /unreachable/);
+  });
+});
+
+describe("v2.20.5: NBA labels use the nickname, never the city", () => {
+  const nbaEvent = () => {
+    const e = event("401909906", "2026-11-02T02:00Z", false,
+      ["13", "Los Angeles", "Los Angeles Lakers", "LAL"], ["28", "Toronto", "Toronto Raptors", "TOR"],
+      [dkOdds({ details: "LAL -4.5", ou: 227.5, homeFav: true, homeId: "13", awayId: "28", mlH: "-180", mlA: "+150", spH: "-4.5", spA: "+4.5", tO: "o227.5", tU: "u227.5" })]) as any;
+    e.competitions[0].competitors[0].team.name = "Lakers";
+    e.competitions[0].competitors[1].team.name = "Raptors";
+    return e;
+  };
+  test("labels", () => {
+    const g = parseEspnEventLines(nbaEvent(), "nickname")!;
+    assert.equal(g.matchup, "Raptors @ Lakers");
+    assert.equal(g.moneyline!.home.pickLabel, "Lakers ML (-180)");
+    assert.equal(g.spread!.away.pickLabel, "Raptors +4.5 (-110)");
+    assert.ok(teamMatches(g.home, "Lakers"));
+    assert.ok(teamMatches(g.home, "Los Angeles Lakers"));
+    assert.ok(!teamMatches(g.home, "Clippers"));
+  });
+  test("the nba fetch path labels by nickname", async () => {
+    const fake = { fetchRawEspn: async (url: string) => ({ ok: true as const, status: 200, elapsedMs: 1, url, data: { events: [nbaEvent()] } }) };
+    const r = await getEspnLinesForDate(fake as never, "nba", "2026-11-01");
+    assert.equal(r.games[0]!.moneyline!.home.team, "Lakers");
+  });
+  test("a CBB mascot alone never matches (many schools are Tigers)", () => {
+    const g = parseEspnEventLines(gramNiu())!;
+    assert.ok(!teamMatches(g.away, "Tigers"));
   });
 });
 

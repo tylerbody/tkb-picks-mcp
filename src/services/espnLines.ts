@@ -90,7 +90,12 @@ const fmtLine = (n: number) => (n > 0 ? `+${n}` : n === 0 ? "PK" : String(n));
 
 export interface EspnTeam {
   espnId: string | null;
-  school: string; // team.location, e.g. "Purdue", "Miami (OH)"
+  /** The name every label uses. CBB: the school (team.location, "Purdue", "Miami (OH)").
+   *  NBA: the nickname (team.name, "Lakers"), because the city is ambiguous: measured
+   *  2026-11-01, location "Los Angeles" produced "Los Angeles ML", which could be the
+   *  Lakers or the Clippers. */
+  school: string;
+  nickname: string | null; // team.name
   fullName: string; // team.displayName
   abbreviation: string | null;
 }
@@ -122,13 +127,16 @@ export interface EspnGameLines {
   notes: string[];
 }
 
-function team(c: Obj | null): EspnTeam | null {
+function team(c: Obj | null, labelBy: "school" | "nickname"): EspnTeam | null {
   const t = obj(c?.team);
-  const school = str(t?.location) ?? str(t?.shortDisplayName) ?? str(t?.displayName);
+  const nickname = str(t?.name);
+  const location = str(t?.location) ?? str(t?.shortDisplayName) ?? str(t?.displayName);
+  const school = labelBy === "nickname" ? nickname ?? str(t?.displayName) : location;
   if (!t || !school) return null;
   return {
     espnId: str(t.id),
     school,
+    nickname,
     fullName: str(t.displayName) ?? school,
     abbreviation: str(t.abbreviation),
   };
@@ -146,15 +154,15 @@ function pickDraftKings(odds: unknown[]): { item: Obj | null; providers: string[
 const latest = (side: Obj | null) => obj(side?.close) ?? obj(side?.current);
 
 /** PURE. One ESPN event -> labelled DraftKings lines, or withheld markets with reasons. */
-export function parseEspnEventLines(event: unknown): EspnGameLines | null {
+export function parseEspnEventLines(event: unknown, labelBy: "school" | "nickname" = "school"): EspnGameLines | null {
   const ev = obj(event);
   const comp = obj(arr(ev?.competitions)[0]);
   if (!ev || !comp) return null;
   const competitors = arr(comp.competitors).map(obj);
   const homeC = competitors.find((c) => str(c?.homeAway) === "home") ?? null;
   const awayC = competitors.find((c) => str(c?.homeAway) === "away") ?? null;
-  const home = team(homeC);
-  const away = team(awayC);
+  const home = team(homeC, labelBy);
+  const away = team(awayC, labelBy);
   if (!home || !away) return null;
 
   const stateRaw = str(obj(obj(comp.status)?.type)?.state) ?? str(obj(obj(ev.status)?.type)?.state);
@@ -318,12 +326,12 @@ export function parseEspnEventLines(event: unknown): EspnGameLines | null {
 }
 
 /** PURE. Whole scoreboard payload -> parsed games. Unparseable events are counted, not guessed. */
-export function parseEspnScoreboard(payload: unknown): { games: EspnGameLines[]; unparsed: number } {
+export function parseEspnScoreboard(payload: unknown, labelBy: "school" | "nickname" = "school"): { games: EspnGameLines[]; unparsed: number } {
   const events = arr(obj(payload)?.events);
   const games: EspnGameLines[] = [];
   let unparsed = 0;
   for (const e of events) {
-    const g = parseEspnEventLines(e);
+    const g = parseEspnEventLines(e, labelBy);
     if (g) games.push(g);
     else unparsed++;
   }
@@ -344,9 +352,11 @@ export function teamMatches(t: EspnTeam, needle: string): boolean {
   if (t.abbreviation && n === t.abbreviation.toLowerCase()) return true;
   const school = norm(t.school);
   const full = norm(t.fullName);
-  // Exact school or exact full name only. A prefix match would let "Purdue" hit
-  // "Purdue Fort Wayne Mastodons" and "Miami" hit "Miami (OH) RedHawks".
-  return school === n || full === n;
+  const nick = t.nickname ? norm(t.nickname) : null;
+  // Exact label, exact full name, or (NBA) exact nickname only. A prefix match would let
+  // "Purdue" hit "Purdue Fort Wayne Mastodons" and "Miami" hit "Miami (OH) RedHawks".
+  // CBB nicknames are NOT matched on their own: dozens of schools are "Tigers".
+  return school === n || full === n || (nick !== null && nick === school && nick === n);
 }
 
 export class EspnLinesError extends Error {}
@@ -379,7 +389,7 @@ export async function getEspnLinesForDate(
       errors.push(`${url}: ${res.reason}`);
       continue;
     }
-    const parsed = parseEspnScoreboard(res.data);
+    const parsed = parseEspnScoreboard(res.data, sport === "nba" ? "nickname" : "school");
     unparsed += parsed.unparsed;
     for (const g of parsed.games) {
       const t = g.startTimeISO ? Date.parse(g.startTimeISO) : NaN;
