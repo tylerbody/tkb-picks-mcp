@@ -38,6 +38,9 @@ import { registerStandingsTool } from "./tools/standings.js";
 import { registerEventProbeTool } from "./tools/eventProbe.js";
 import { registerEspnProbeTool } from "./tools/espnProbe.js";
 import { registerEspnLinesTool } from "./tools/espnLines.js";
+// v2.21.0 tennis (bet365 via MoviOdds): self-contained in src/tennis/.
+import { registerTennisTools } from "./tennis/tools.js";
+import { MoviOddsClient } from "./tennis/moviOddsClient.js";
 import { registerDevigTool } from "./tools/devig.js";
 import { registerCfbdStatsProbeTool } from "./tools/cfbdStatsProbe.js";
 import { registerMlbMatchupTool } from "./tools/mlbMatchup.js";
@@ -194,7 +197,7 @@ const weather = new WeatherClient(); // no API key needed - free public NWS API
  * the build is new and only the string was forgotten - and that is now
  * diagnosable in one curl instead of a debugging cycle.
  */
-const SERVER_VERSION = "2.20.5";
+const SERVER_VERSION = "2.21.0";
 
 function buildServer(): McpServer {
   const server = new McpServer({
@@ -233,6 +236,7 @@ function buildServer(): McpServer {
    * reach ESPN and that the measured shape still holds. */
   registerEspnProbeTool(server, espn);
   registerEspnLinesTool(server, espn);
+  registerTennisTools(server, new MoviOddsClient(process.env.MOVIODDS_API_KEY));
   /* DEVIG, v2.13.0. Pure arithmetic on prices the caller supplies, so no client and no
    * provider. Deliberately NOT wired into the prop board yet. */
   registerDevigTool(server);
