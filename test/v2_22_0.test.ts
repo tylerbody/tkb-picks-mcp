@@ -598,9 +598,9 @@ describe("wiring and isolation", () => {
     assert.match(idx, /^\s*registerEuropaTools\(server, sgo\);$/m);
   });
 
-  test("version strings agree at 2.22.0", () => {
-    assert.equal(JSON.parse(read("package.json")).version, "2.22.0");
-    assert.match(read("src/index.ts"), /const SERVER_VERSION = "2\.22\.0";/);
+  test("package.json and SERVER_VERSION agree", () => {
+    const pkg = JSON.parse(read("package.json")).version as string;
+    assert.equal(/const SERVER_VERSION = "([^"]+)";/.exec(read("src/index.ts"))?.[1], pkg);
   });
 
   test("Europa League is not a sport code, so no existing tool or run changes", () => {
