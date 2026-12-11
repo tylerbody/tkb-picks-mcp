@@ -49,7 +49,8 @@ const TIER = new Error('SportsGameOdds API error (400) while fetching events: {"
 
 describe("league table", () => {
   test("the two leagues map to SGO's ids and are not sport codes", () => {
-    assert.deepEqual(SOCCER_LEAGUES, { ligue1: { leagueID: "FR_LIGUE_1", name: "Ligue 1" }, bundesliga: { leagueID: "BUNDESLIGA", name: "Bundesliga" } });
+    assert.deepEqual(SOCCER_LEAGUES.ligue1, { leagueID: "FR_LIGUE_1", name: "Ligue 1" });
+    assert.deepEqual(SOCCER_LEAGUES.bundesliga, { leagueID: "BUNDESLIGA", name: "Bundesliga" });
     assert.equal(Object.keys(SPORT_CONFIG).length, 12);
     const ids = Object.values(SPORT_CONFIG).map((c) => c.sgoLeagueID);
     assert.equal(ids.includes("FR_LIGUE_1") || ids.includes("BUNDESLIGA"), false);
@@ -101,7 +102,7 @@ describe("tkb_soccer_check", () => {
   test("an unknown league is refused before any request", async () => {
     for (const name of ["tkb_soccer_check", "tkb_soccer_matches", "tkb_soccer_odds"]) {
       const { handlers, calls } = reg(() => ({ data: [event("BUNDESLIGA")] }));
-      const r = await handlers[name]!({ league: "laliga", eventID: "EV1" } as never);
+      const r = await handlers[name]!({ league: "eredivisie", eventID: "EV1" } as never);
       assert.ok(r.isError, name);
       assert.match(r.content[0].text, /league must be one of: ligue1, bundesliga/);
       assert.equal(calls.length, 0, name);

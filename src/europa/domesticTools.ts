@@ -9,7 +9,8 @@ import type { SGOEvent } from "../types.js";
 import { MATCH_LINE_ODD_IDS, parseEuropaMatch, booksSeen, nameContains, matchLinesText, propText, droppedText, type EuropaMatch } from "./europaLines.js";
 
 /**
- * DOMESTIC SOCCER LEAGUES ON SPORTSGAMEODDS: LIGUE 1 AND BUNDESLIGA. ADDED v2.24.0.
+ * DOMESTIC SOCCER LEAGUES ON SPORTSGAMEODDS: LIGUE 1 AND BUNDESLIGA (v2.24.0),
+ * LA LIGA AND SERIE A (v2.26.0).
  *
  * Both leagues are on the Rookie plan's league list (owner's plan page, 2026-12-09).
  * League ids are from SGO's league list, read 2026-12-10: FR_LIGUE_1 and BUNDESLIGA,
@@ -22,8 +23,8 @@ import { MATCH_LINE_ODD_IDS, parseEuropaMatch, booksSeen, nameContains, matchLin
  * read from the oddID's own entity, started matches withheld, everything not shown
  * counted with its reason.
  *
- * ADDING ANOTHER SGO SOCCER LEAGUE the plan includes (La Liga LA_LIGA, Serie A
- * IT_SERIE_A, MLS) is one row in SOCCER_LEAGUES plus the enum, nothing else.
+ * ADDING ANOTHER SGO SOCCER LEAGUE the plan includes (MLS, International Soccer) is
+ * one row in SOCCER_LEAGUES, nothing else: the enum and messages are built from it.
  *
  * SGO COST (Rookie caps at 100,000 objects a month, billed per event returned):
  *   tkb_soccer_check     1 entity, 2 if nothing is upcoming
@@ -34,6 +35,9 @@ import { MATCH_LINE_ODD_IDS, parseEuropaMatch, booksSeen, nameContains, matchLin
 export const SOCCER_LEAGUES = {
   ligue1: { leagueID: "FR_LIGUE_1", name: "Ligue 1" },
   bundesliga: { leagueID: "BUNDESLIGA", name: "Bundesliga" },
+  // v2.26.0. Both on the Rookie plan's league list; ids from SGO's league list, read 2026-12-10.
+  laliga: { leagueID: "LA_LIGA", name: "La Liga" },
+  seriea: { leagueID: "IT_SERIE_A", name: "Serie A" },
 } as const;
 export type SoccerLeagueKey = keyof typeof SOCCER_LEAGUES;
 const LEAGUE_KEYS = Object.keys(SOCCER_LEAGUES) as [SoccerLeagueKey, ...SoccerLeagueKey[]];
@@ -70,7 +74,7 @@ const noticeOf = (res: unknown): string | null => {
 };
 const resolveLeague = (k: unknown) => (typeof k === "string" && k in SOCCER_LEAGUES ? SOCCER_LEAGUES[k as SoccerLeagueKey] : null);
 const BAD_LEAGUE = `league must be one of: ${LEAGUE_KEYS.join(", ")}.`;
-const leagueField = z.enum(LEAGUE_KEYS).describe("Which league: ligue1 (France) or bundesliga (Germany).");
+const leagueField = z.enum(LEAGUE_KEYS).describe("Which league: ligue1 (France), bundesliga (Germany), laliga (Spain) or seriea (Italy).");
 const CAVEAT =
   "Source: SportsGameOdds, real book prices only (each market is one named book end to end). Prices shown are house-rounded to the nearest 10; exact prices are in the structured output. Re-pull right before publishing.";
 
@@ -113,8 +117,8 @@ export function registerDomesticSoccerTools(server: McpServer, sgo: Sgo, clock: 
   server.registerTool(
     "tkb_soccer_check",
     {
-      title: "Ligue 1 / Bundesliga: can this SGO key see it? (1 to 2 entities)",
-      description: `Measures whether the CURRENT SportsGameOdds key returns Ligue 1 or Bundesliga and what one match carries. ADDED v2.24.0.
+      title: "Ligue 1 / Bundesliga / La Liga / Serie A: can this SGO key see it? (1 to 2 entities)",
+      description: `Measures whether the CURRENT SportsGameOdds key returns Ligue 1, Bundesliga, La Liga or Serie A and what one match carries. ADDED v2.24.0; La Liga and Serie A added v2.26.0.
 
 Asks SGO for ONE upcoming match in the league (next 21 days), or ONE from the last 45 days if none is upcoming. Reports the match, how many odds and players are on it, which match lines and how many player props are priced at the default books, and which bookmakers appear.
 
@@ -122,7 +126,7 @@ COST: 1 SGO entity, or 2 when nothing is upcoming. Do not poll it. Run it after 
 
 If SGO refuses the league for the plan, the answer is NOT ON THIS SGO PLAN, by name.
 
-Args: league (ligue1 | bundesliga).`,
+Args: league (ligue1 | bundesliga | laliga | seriea).`,
       inputSchema: CheckInput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
@@ -192,10 +196,10 @@ Args: league (ligue1 | bundesliga).`,
   server.registerTool(
     "tkb_soccer_matches",
     {
-      title: "Ligue 1 / Bundesliga slate with match lines (SGO)",
-      description: `Ligue 1 or Bundesliga matches in a window, each with its match lines: 3-way moneyline (home, draw, away), 2-way moneyline when SGO carries one, spread and total goals, all REGULATION. ADDED v2.24.0. EPL and UCL stay on tkb_get_schedule and tkb_get_game_lines.
+      title: "Ligue 1 / Bundesliga / La Liga / Serie A slate with match lines (SGO)",
+      description: `Ligue 1, Bundesliga, La Liga or Serie A matches in a window, each with its match lines: 3-way moneyline (home, draw, away), 2-way moneyline when SGO carries one, spread and total goals, all REGULATION. ADDED v2.24.0. EPL and UCL stay on tkb_get_schedule and tkb_get_game_lines.
 
-COST: 1 SGO entity per match returned (a full round is 9). Pull the slate ONCE per run, then use tkb_soccer_odds by eventID.
+COST: 1 SGO entity per match returned (a full round is 9 in Ligue 1 and Bundesliga, 10 in La Liga and Serie A). Pull the slate ONCE per run, then use tkb_soccer_odds by eventID.
 
 LABELLING GUARANTEES: every side of a market comes from ONE named default book; home and away are read from the oddID's own entity and checked against its side, never from position; a total needs the same number on both sides and a spread mirrored numbers; the sides must form a sane overround; a started or finished match is WITHHELD. Anything else is WITHHELD with the reason.
 
@@ -203,7 +207,7 @@ WHAT IT CANNOT SEE: the request is narrowed to match-line markets at the default
 
 A team pick on the 3-way price LOSES on a draw. Grade it with marketType moneyline_3way.
 
-Args: league (ligue1 | bundesliga), date (Pacific day) or startsAfter/startsBefore (default: next 8 days), team, limit (default 40).`,
+Args: league (ligue1 | bundesliga | laliga | seriea), date (Pacific day) or startsAfter/startsBefore (default: next 8 days), team, limit (default 40).`,
       inputSchema: MatchesInput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
@@ -290,8 +294,8 @@ Args: league (ligue1 | bundesliga), date (Pacific day) or startsAfter/startsBefo
   server.registerTool(
     "tkb_soccer_odds",
     {
-      title: "One Ligue 1 / Bundesliga match: lines and player props (SGO)",
-      description: `Match lines and player props for ONE Ligue 1 or Bundesliga match, by eventID from tkb_soccer_matches. ADDED v2.24.0.
+      title: "One Ligue 1 / Bundesliga / La Liga / Serie A match: lines and player props (SGO)",
+      description: `Match lines and player props for ONE Ligue 1, Bundesliga, La Liga or Serie A match, by eventID from tkb_soccer_matches. ADDED v2.24.0; La Liga and Serie A added v2.26.0.
 
 MATCH LINES (regulation): 3-way moneyline, 2-way moneyline when present, spread, total goals, each team's total, both teams to score.
 PLAYER PROPS (full match): over/under markets (Shots, Shots On Target, Goals, Assists, Passes Completed, Tackles, Saves and the rest of the soccer catalog EPL and UCL use) and yes/no markets (Anytime Goalscorer, Any Assist, Any Goal Or Assist, Any Shot On Target, Any Yellow Card). Each row names the player, his team, the market, the book, the number and both prices.
@@ -302,7 +306,7 @@ LABELLING GUARANTEES: same as tkb_soccer_matches, plus a player's name comes fro
 
 Props post roughly 24 to 48 hours before kickoff. There are NO hit rates and NO grading tool for these leagues in this build: tkb_get_player_hit_rate and the graders do not know them.
 
-Args: league (ligue1 | bundesliga), eventID, include (all | lines | props), player, market, maxRows (default 80).`,
+Args: league (ligue1 | bundesliga | laliga | seriea), eventID, include (all | lines | props), player, market, maxRows (default 80).`,
       inputSchema: OddsInput,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
