@@ -46,6 +46,8 @@ import { registerEuropaTools } from "./europa/tools.js";
 import { registerEuropaFreeTools } from "./europa/freeTools.js";
 // v2.24.0 Ligue 1 and Bundesliga (SportsGameOdds), same self-contained folder.
 import { registerDomesticSoccerTools } from "./europa/domesticTools.js";
+// v2.27.0 FA Cup lines from ESPN (DraftKings), same self-contained folder.
+import { registerEspnCupTools } from "./europa/espnCupTools.js";
 // v2.25.0 EuroLeague basketball (The Odds API): self-contained in src/euroleague/.
 import { registerEuroleagueTools, createOddsApiClient } from "./euroleague/tools.js";
 import { registerDevigTool } from "./tools/devig.js";
@@ -204,7 +206,7 @@ const weather = new WeatherClient(); // no API key needed - free public NWS API
  * the build is new and only the string was forgotten - and that is now
  * diagnosable in one curl instead of a debugging cycle.
  */
-const SERVER_VERSION = "2.26.0";
+const SERVER_VERSION = "2.27.0";
 
 function buildServer(): McpServer {
   const server = new McpServer({
@@ -247,6 +249,7 @@ function buildServer(): McpServer {
   registerEuropaTools(server, sgo);
   registerEuropaFreeTools(server, espn, new MoviOddsClient(process.env.MOVIODDS_API_KEY));
   registerDomesticSoccerTools(server, sgo);
+  registerEspnCupTools(server, espn);
   registerEuroleagueTools(server, createOddsApiClient(process.env));
   /* DEVIG, v2.13.0. Pure arithmetic on prices the caller supplies, so no client and no
    * provider. Deliberately NOT wired into the prop board yet. */
